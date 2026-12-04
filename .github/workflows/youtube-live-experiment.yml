@@ -22,9 +22,10 @@ jobs:
 
       - name: Download three videos
         run: |
-          VIDEO_URL_1="PASTE_YOUR_VIDEO_1_URL_HERE"
-          VIDEO_URL_2="PASTE_YOUR_VIDEO_2_URL_HERE"
-          VIDEO_URL_3="PASTE_YOUR_VIDEO_3_URL_HERE"
+          # ↓↓↓ REPLACE THESE THREE LINKS ↓↓↓
+          VIDEO_URL_1="https://archive.org/download/video-project-1-5_202612/Video%20Project%201%20%285%29.mp4"
+          VIDEO_URL_2="https://archive.org/download/video-project_202612/Video%20Project.mp4"
+          VIDEO_URL_3="https://archive.org/download/video-project-2_202612/Video%20Project%202.mp4"
 
           echo "Downloading video 1..."
           curl -L --fail --retry 3 --retry-delay 5 -o video1.mp4 "$VIDEO_URL_1"
@@ -49,53 +50,41 @@ jobs:
           STREAM_KEY_2: ${{ secrets.YT_STREAM_KEY_2 }}
           STREAM_KEY_3: ${{ secrets.YT_STREAM_KEY_3 }}
         run: |
+          # Check that all three secrets exist
           if [ -z "$STREAM_KEY_1" ] || [ -z "$STREAM_KEY_2" ] || [ -z "$STREAM_KEY_3" ]; then
             echo "Error: One or more stream key secrets are missing"
+            echo "Make sure you created: YT_STREAM_KEY_1, YT_STREAM_KEY_2, and YT_STREAM_KEY_3"
             exit 1
           fi
 
           echo "Starting three separate streams at $(date -u)"
 
-          ffmpeg -hide_banner -loglevel info \
+          # Stream 1
+          ffmpeg -hide_banner -loglevel warning \
             -re -stream_loop -1 -i video1.mp4 \
             -c:v libx264 -preset veryfast -tune zerolatency \
-            -b:v 2500k -maxrate 2500k -bufsize 5000k \
-            -g 60 -keyint_min 60 -sc_threshold 0 -pix_fmt yuv420p \
+              -b:v 2500k -maxrate 2500k -bufsize 5000k \
+              -g 60 -keyint_min 60 -sc_threshold 0 -pix_fmt yuv420p \
             -c:a aac -b:a 128k -ar 44100 \
             -f flv "rtmps://a.rtmps.youtube.com/live2/${STREAM_KEY_1}" &
-          PID1=$!
 
-          ffmpeg -hide_banner -loglevel info \
+          # Stream 2
+          ffmpeg -hide_banner -loglevel warning \
             -re -stream_loop -1 -i video2.mp4 \
             -c:v libx264 -preset veryfast -tune zerolatency \
-            -b:v 2500k -maxrate 2500k -bufsize 5000k \
-            -g 60 -keyint_min 60 -sc_threshold 0 -pix_fmt yuv420p \
+              -b:v 2500k -maxrate 2500k -bufsize 5000k \
+              -g 60 -keyint_min 60 -sc_threshold 0 -pix_fmt yuv420p \
             -c:a aac -b:a 128k -ar 44100 \
             -f flv "rtmps://a.rtmps.youtube.com/live2/${STREAM_KEY_2}" &
-          PID2=$!
 
-          ffmpeg -hide_banner -loglevel info \
+          # Stream 3
+          ffmpeg -hide_banner -loglevel warning \
             -re -stream_loop -1 -i video3.mp4 \
             -c:v libx264 -preset veryfast -tune zerolatency \
-            -b:v 2500k -maxrate 2500k -bufsize 5000k \
-            -g 60 -keyint_min 60 -sc_threshold 0 -pix_fmt yuv420p \
+              -b:v 2500k -maxrate 2500k -bufsize 5000k \
+              -g 60 -keyint_min 60 -sc_threshold 0 -pix_fmt yuv420p \
             -c:a aac -b:a 128k -ar 44100 \
             -f flv "rtmps://a.rtmps.youtube.com/live2/${STREAM_KEY_3}" &
-          PID3=$!
 
-          echo "Started FFmpeg processes:"
-          echo "PID1=$PID1"
-          echo "PID2=$PID2"
-          echo "PID3=$PID3"
-
-          sleep 30
-
-          echo "===== RUNNING FFMPEG PROCESSES ====="
-          pgrep -a ffmpeg || true
-
-          echo "===== PROCESS STATUS ====="
-          ps -p $PID1 -o pid,stat,cmd || true
-          ps -p $PID2 -o pid,stat,cmd || true
-          ps -p $PID3 -o pid,stat,cmd || true
-
+          # Keep the job alive while the three streams run
           wait
