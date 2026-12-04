@@ -1,0 +1,90 @@
+name: YouTube Live - 3 Separate Streams
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '0 */5 * * *'
+
+concurrency:
+  group: youtube-live-triple
+  cancel-in-progress: true
+
+jobs:
+  stream:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+
+    steps:
+      - name: Install FFmpeg
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
+
+      - name: Download three videos
+        run: |
+          # ↓↓↓ REPLACE THESE THREE LINKS ↓↓↓
+          VIDEO_URL_1="https://archive.org/download/video-project-2_202612/Video%20Project%202.mp4"
+          VIDEO_URL_2="https://archive.org/download/video-project_202612/Video%20Project.mp4"
+          VIDEO_URL_3="https://archive.org/download/video-project-1-5_202612/Video%20Project%201%20%285%29.mp4"
+
+          echo "Downloading video 1..."
+          curl -L --fail --retry 3 --retry-delay 5 -o video1.mp4 "$VIDEO_URL_1"
+
+          echo "Downloading video 2..."
+          curl -L --fail --retry 3 --retry-delay 5 -o video2.mp4 "$VIDEO_URL_2"
+
+          echo "Downloading video 3..."
+          curl -L --fail --retry 3 --retry-delay 5 -o video3.mp4 "$VIDEO_URL_3"
+
+          for f in video1.mp4 video2.mp4 video3.mp4; do
+            if [ ! -f "$f" ]; then
+              echo "Error: $f failed to download"
+              exit 1
+            fi
+            ls -lh "$f"
+          done
+
+      - name: Start three separate streams
+        env:
+          STREAM_KEY_1: ${{ secrets.YT_STREAM_KEY_1 }}
+          STREAM_KEY_2: ${{ secrets.YT_STREAM_KEY_2 }}
+          STREAM_KEY_3: ${{ secrets.YT_STREAM_KEY_3 }}
+        run: |
+          # Check that all three secrets exist
+          if [ -z "$STREAM_KEY_1" ] || [ -z "$STREAM_KEY_2" ] || [ -z "$STREAM_KEY_3" ]; then
+            echo "Error: One or more stream key secrets are missing"
+            echo "Make sure you created: YT_STREAM_KEY_1, YT_STREAM_KEY_2, and YT_STREAM_KEY_3"
+            exit 1
+          fi
+
+          echo "Starting three separate streams at $(date -u)"
+
+          # Stream 1
+          ffmpeg -hide_banner -loglevel warning \
+            -re -stream_loop -1 -i video1.mp4 \
+            -c:v libx264 -preset veryfast -tune zerolatency \
+              -b:v 2500k -maxrate 2500k -bufsize 5000k \
+              -g 60 -keyint_min 60 -sc_threshold 0 -pix_fmt yuv420p \
+            -c:a aac -b:a 128k -ar 44100 \
+            -f flv "rtmps://a.rtmps.youtube.com/live2/${STREAM_KEY_1}" &
+
+          # Stream 2
+          ffmpeg -hide_banner -loglevel warning \
+            -re -stream_loop -1 -i video2.mp4 \
+            -c:v libx264 -preset veryfast -tune zerolatency \
+              -b:v 2500k -maxrate 2500k -bufsize 5000k \
+              -g 60 -keyint_min 60 -sc_threshold 0 -pix_fmt yuv420p \
+            -c:a aac -b:a 128k -ar 44100 \
+            -f flv "rtmps://a.rtmps.youtube.com/live2/${STREAM_KEY_2}" &
+
+          # Stream 3
+          ffmpeg -hide_banner -loglevel warning \
+            -re -stream_loop -1 -i video3.mp4 \
+            -c:v libx264 -preset veryfast -tune zerolatency \
+              -b:v 2500k -maxrate 2500k -bufsize 5000k \
+              -g 60 -keyint_min 60 -sc_threshold 0 -pix_fmt yuv420p \
+            -c:a aac -b:a 128k -ar 44100 \
+            -f flv "rtmps://a.rtmps.youtube.com/live2/${STREAM_KEY_3}" &
+
+          # Keep the job alive while the three streams run
+          wait
